@@ -4,7 +4,20 @@
 a **Turso** database, a **Clerk** auth application, and a **Vercel** project with
 production environment variables. Each service can be run on its own or all together.
 
+## Where to run it
+
+This repo only holds the generic script. **Run it from inside the target project's repo**, the one that has (or will have) the `.env.local` file, `package.json` and `db:migrate` script. Clone this repo anywhere and call the script by path:
+
+```bash
+cd ~/code/my-app                                   # the target project repo
+~/code/setup-infrastructure/bootstrap-infra.sh turso my-app
+```
+
+The script uses your current directory to find the target repo (`git rev-parse --show-toplevel`), then works from that repo's root. So the env files, the gitignore check, the `origin` remote, `npm run db:migrate` and the Vercel link all refer to the **target** repo, never to this one. The target repo must be gitignoring `.env.local` (or whichever file you set).
+
 ## Usage
+
+In the examples below, `./bootstrap-infra.sh` stands for the full path to the script.
 
 ```bash
 ./bootstrap-infra.sh [step ...] [project-name]
