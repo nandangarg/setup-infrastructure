@@ -15,6 +15,11 @@ cd ~/code/my-app                                   # the target project repo
 
 The script uses your current directory to find the target repo (`git rev-parse --show-toplevel`), then works from that repo's root. So the env files, the gitignore check, the `origin` remote, `npm run db:migrate` and the Vercel link all refer to the **target** repo, never to this one. The target repo must be gitignoring `.env.local` (or whichever file you set).
 
+## Detailed docs
+
+- [docs/running.md](docs/running.md): step-by-step guide, including apps in a subfolder such as `web/`
+- [docs/troubleshooting.md](docs/troubleshooting.md): known errors and fixes
+
 ## Usage
 
 In the examples below, `./bootstrap-infra.sh` stands for the full path to the script.
@@ -48,7 +53,10 @@ DRY_RUN=1 ./bootstrap-infra.sh all demo-portal   # print actions, change nothing
 |------------------|------------------------|-------------------------------------------------|
 | `DRY_RUN`        | `0`                    | `1` prints actions without executing them       |
 | `LOCAL_ENV_FILE` | `.env.local`           | Where Clerk **development** keys go             |
-| `TURSO_ENV_FILE` | `.env.local`           | Where Turso credentials go                      |
+| `TURSO_ENV_FILE` | `$LOCAL_ENV_FILE`      | Where Turso credentials go                      |
+| `CLERK_VERCEL_KEYS` | `prod`              | `dev` pushes the dev keys from `$LOCAL_ENV_FILE` to Vercel Production instead of prompting for `pk_live_*` |
+| `VERCEL_FRAMEWORK` | `nextjs`             | Vercel framework preset to set (empty = leave unchanged) |
+| `VERCEL_ROOT_DIR`| dir of `$LOCAL_ENV_FILE` | Vercel Root Directory (`.` = repo root, nothing set) |
 
 ## Prerequisites
 
@@ -76,14 +84,14 @@ Additional preflight checks:
 ### `clerk`
 Interactive; follow the CLI prompts.
 1. `clerk auth login`
-2. `clerk apps create` (use the project name)
+2. `clerk apps create "<project-name>"`
 3. `clerk link`
-4. `clerk env pull` — writes development keys.
-5. If `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` / `CLERK_SECRET_KEY` are still missing from `$LOCAL_ENV_FILE` or `.env.local`, prompts you to paste them (secret input hidden) and saves them to `$LOCAL_ENV_FILE`.
+4. `clerk env pull --print` (run from the env file's folder); the script writes `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` and `CLERK_SECRET_KEY` into `$LOCAL_ENV_FILE` itself.
+5. If the CLI doesn't return both keys, prompts you to paste them (secret input hidden).
 
 ### `vercel`
 1. Loads Turso creds from the `turso` step of the same run, otherwise from `$TURSO_ENV_FILE`. If neither exists it aborts and tells you to run the `turso` step first.
-2. Signs in (`vercel login`) if needed, then `vercel link --yes --project <name>` and `vercel git connect`.
+2. Signs in (`vercel login`) if needed, then `vercel link --yes --project <name>`, sets the project's Root Directory to `$VERCEL_ROOT_DIR` via `vercel api` (skipped when it is `.`), and runs `vercel git connect`.
 3. Sets `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` in the Vercel **Production** environment (existing values are removed and replaced; values are piped via stdin). `TURSO_AUTH_TOKEN` is stored as **Sensitive** (unreadable after saving); the URL is normal config.
 4. Prompts for **production** Clerk keys (`pk_live_*` / secret key) and sets them in Production (`CLERK_SECRET_KEY` as **Sensitive**, the publishable key as normal config since it's public by design). Leaving the publishable key blank skips this; the deployed app will then not authenticate. A warning is shown if the key isn't `pk_live_*`.
 5. Asks whether to run `vercel deploy --prod`.
@@ -91,7 +99,7 @@ Interactive; follow the CLI prompts.
 ## Policies baked into the script
 
 - **Turso and Clerk dev keys both live in `.env.local`.** Because `next dev` reads `.env.local`, local development will use the Turso database created here (not `local-dev.db`). If it holds real data, be careful running dev/migrations locally. To keep Turso creds out of dev, set `TURSO_ENV_FILE=.env.production.local`.
-- **Clerk dev keys stay local; Vercel gets production keys only.** Dev keys are never pushed to Vercel.
+- **Clerk dev keys stay local by default; Vercel gets production keys only.** Dev keys are pushed only with an explicit `CLERK_VERCEL_KEYS=dev`.
 - **Production only.** Nothing is set for Vercel's Preview environment (previews are disabled by policy).
 - **Secrets are never echoed or passed as command-line arguments** (stdin / hidden prompts / files with mode 600).
 - Deploys and migrations always require an explicit `y` confirmation.
